@@ -1,0 +1,55 @@
+import os
+from playwright.sync_api import sync_playwright
+with sync_playwright() as pw:
+ b=pw.chromium.launch(executable_path=os.getenv('CHROME','/usr/bin/chromium'),args=['--no-sandbox'])
+ c=b.new_context(viewport={'width':360,'height':800})
+ p=c.new_page();p.set_default_timeout(4000)
+ errors=[]
+ p.on('pageerror',lambda e: errors.append(str(e)))
+ p.on('console',lambda m: print(m.text[:180]) if m.type=='error' else None)
+ p.on('dialog',lambda d:d.accept())
+ p.goto('http://localhost:8241/')
+ p.wait_for_timeout(500);print(errors,p.locator('main').inner_text()[:250])
+ E=p.evaluate
+ p.screenshot(path='/tmp/mobile.png')
+ for width in [360,390,430]:
+  p.set_viewport_size({'width':width,'height':820})
+  for j in range(8):
+   E(f'go({j})')
+   assert E('document.documentElement.scrollWidth<=innerWidth'),(j,width)
+ E('go(6);generate()')
+ print(E('results.map(r=>nut(r).slice(0,3))'))
+ assert E('results.length===3 && seed.length===60 && seed.every(r=>nut(r)[0]>450&&nut(r)[0]<550)')
+ E('openRecipe(seed[0].id)')
+ print(p.locator('dialog').inner_text()[:250])
+ p.get_by_text('Bearbeiten / Austauschen').click()
+ p.fill('#title','Test')
+ p.locator('dialog input[type=file]').set_input_files('icon.png')
+ p.wait_for_function('edit.photos.length===1')
+ p.locator('dialog').get_by_text('Speichern',exact=True).click()
+ E('go(2);autoPlan(days())')
+ assert E('s.plans.length===21&&s.logs.length===0')
+ E('go(5);go(2);autoPlan(days());go(0)')
+ E('navigator.serviceWorker.ready.then(()=>true)')
+ c.set_offline(True);p.reload();p.wait_for_function('recipes?.length')
+ assert E('s.book.r00.title==="Test"&&s.book.r00.photos.length===1')
+ print(errors);assert not errors
+ assert E('sum([[F.re,50]])[0]===base[F.re][2]/2 && sum([[F.re,50]])[31]===null')
+ assert E('base[F.re][2]!==base[base.findIndex(x=>x[1]==="Reis unpoliert, roh")][2]')
+ assert E('seed.every(r=>Math.abs(nut(r)[0]-sum(r.a)[0]-sum(dress[r.d].a)[0])<1e-6)')
+ E('s.prefs[F.sm]=6;go(4)')
+ assert E('!safe(seed[10])&&!safe(seed[15])&&rank().every(safe)')
+ E('s.prefs={};s.plans=[make(seed[0],week,1,2),make(seed[0],week,2)];s.stock=[{i:F.qu,g:50}];save();go(5)')
+ assert E('needs()[F.qu]===3*seed[0].a[0][1]&&shopRows().find(x=>x.key==F.qu).net===needs()[F.qu]-50')
+ E('eat(s.plans[0])')
+ assert E('s.logs.length===1&&stock(F.qu)===0&&Math.abs(s.logs[0].v[0]-2*nut(seed[0])[0])<1e-6')
+ E('s.book.r00.a[0][1]+=40;save();go(4)')
+ assert E('s.logs[0].v[0]!==2*nut(s.book.r00)[0]')
+ with p.expect_download() as dl:
+  p.get_by_text('Backup mit Fotos').click()
+ E('s=fresh();refresh();go(4)')
+ p.locator('#restore').set_input_files({'name':'test.json','mimeType':'application/json','buffer':dl.value.path().read_bytes()})
+ p.wait_for_function('s.logs.length===1')
+ assert E('s.book.r00.photos.length===1')
+ assert not errors,errors
+ print('PASS')
